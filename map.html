@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>高德地图定位示例</title>
+  <!-- 引入Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 引入Font Awesome -->
+  <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+  <!-- 引入高德地图API -->
+  <script type="text/javascript" src="https://webapi.amap.com/maps?v=2.0&key=164ce4055ab9ec232658fc2f23828428"></script>
+  <!-- 配置Tailwind自定义主题 -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#00b42a',
+            secondary: '#165DFF',
+            dark: '#1d2129',
+            light: '#f2f3f5'
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      }
+    }
+  </script>
+  <style type="text/tailwindcss">
+    @layer utilities {
+      .content-auto {
+        content-visibility: auto;
+      }
+      .map-height {
+        height: calc(100vh - 200px);
+      }
+      .shadow-custom {
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+      }
+      .transition-all-300 {
+        transition: all 0.3s ease;
+      }
+    }
+  </style>
+</head>
+<body class="bg-light font-sans text-dark">
+  <div class="container mx-auto px-4 py-8 max-w-6xl">
+    <!-- 页面标题 -->
+    <header class="mb-8 text-center">
+      <h1 class="text-[clamp(1.8rem,4vw,2.5rem)] font-bold text-dark mb-2">高德地图定位服务</h1>
+      <p class="text-gray-600">获取您的当前位置并在地图上显示</p>
+    </header>
+
+    <!-- 主内容区 -->
+    <main class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- 左侧控制面板 -->
+      <div class="lg:col-span-1 bg-white rounded-xl shadow-custom p-6">
+        <div class="mb-6">
+          <h2 class="text-xl font-semibold mb-4 flex items-center">
+            <i class="fa fa-map-marker text-primary mr-2"></i>位置信息
+          </h2>
+          
+          <!-- 定位按钮 -->
+          <button id="locateBtn" class="w-full bg-primary hover:bg-primary/90 text-white py-3 px-4 rounded-lg transition-all-300 flex items-center justify-center mb-4">
+            <i class="fa fa-crosshairs mr-2"></i>获取当前位置
+          </button>
+          
+          <!-- 位置信息显示 -->
+          <div id="locationInfo" class="space-y-3 opacity-0 transition-all-300">
+            <div class="p-3 bg-gray-50 rounded-lg">
+              <p class="text-sm text-gray-500">经纬度</p>
+              <p id="latlng" class="font-medium">-- , --</p>
+            </div>
+            <div class="p-3 bg-gray-50 rounded-lg">
+              <p class="text-sm text-gray-500">地址</p>
+              <p id="address" class="font-medium">--</p>
+            </div>
+            <div class="p-3 bg-gray-50 rounded-lg">
+              <p class="text-sm text-gray-500">精度</p>
+              <p id="accuracy" class="font-medium">-- 米</p>
+            </div>
+          </div>
+        </div>
+        
+        <!-- 使用说明 -->
+        <div class="text-sm text-gray-500">
+          <h3 class="font-medium text-dark mb-2">使用说明</h3>
+          <ul class="list-disc list-inside space-y-1">
+            <li>点击"获取当前位置"按钮开始定位</li>
+            <li>请确保允许浏览器获取位置信息</li>
+            <li>定位成功后将显示您的位置信息</li>
+          </ul>
+        </div>
+      </div>
+      
+      <!-- 右侧地图区域 -->
+      <div class="lg:col-span-2 bg-white rounded-xl shadow-custom overflow-hidden">
+        <div class="p-4 border-b">
+          <h2 class="text-xl font-semibold flex items-center">
+            <i class="fa fa-map text-secondary mr-2"></i>地图展示
+          </h2>
+        </div>
+        <div id="mapContainer" class="map-height w-full"></div>
+      </div>
+    </main>
+    
+    <!-- 页脚 -->
+    <footer class="mt-12 text-center text-gray-500 text-sm">
+      <p>© 2025 高德地图定位示例 | 使用高德地图API开发</p>
+    </footer>
+  </div>
+
+  <script>
+    // 初始化地图
+    let map = null;
+    let marker = null;
+    
+    // DOM加载完成后初始化
+    document.addEventListener('DOMContentLoaded', () => {
+      // 初始化地图
+      initMap();
+      
+      // 绑定定位按钮事件
+      document.getElementById('locateBtn').addEventListener('click', getCurrentLocation);
+    });
+    
+    // 初始化地图函数
+    function initMap() {
+      // 创建地图实例，默认显示北京市中心
+      map = new AMap.Map('mapContainer', {
+        zoom: 13, // 初始地图级别
+        center: [116.397428, 39.90923], // 初始中心点坐标（北京）
+        resizeEnable: true,
+        mapStyle: 'amap://styles/normal'
+      });
+      
+      // 添加地图控件
+      AMap.plugin(['AMap.Scale', 'AMap.ToolBar', 'AMap.MapType'], function() {
+          // 加载完成后再添加控件
+          map.addControl(new AMap.Scale());
+          map.addControl(new AMap.ToolBar());
+          map.addControl(new AMap.MapType({
+            defaultType: 0
+          }));
+        });
+    }
+    
+    // 获取当前位置函数
+    function getCurrentLocation() {
+      const locateBtn = document.getElementById('locateBtn');
+      const locationInfo = document.getElementById('locationInfo');
+      
+      // 修改按钮状态
+      locateBtn.disabled = true;
+      locateBtn.innerHTML = '<i class="fa fa-spinner fa-spin mr-2"></i>定位中...';
+      
+      // 使用浏览器原生定位API
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          // 定位成功回调
+          (position) => {
+            const { latitude, longitude, accuracy } = position.coords;
+            
+            // 更新位置信息显示
+            updateLocationInfo(latitude, longitude, accuracy);
+            
+            // 在地图上标记位置
+            markLocationOnMap(longitude, latitude);
+            
+            // 解析地址信息
+            getAddressInfo(longitude, latitude);
+            
+            // 恢复按钮状态
+            locateBtn.disabled = false;
+            locateBtn.innerHTML = '<i class="fa fa-crosshairs mr-2"></i>获取当前位置';
+            
+            // 显示位置信息区域
+            locationInfo.classList.remove('opacity-0');
+            locationInfo.classList.add('opacity-100');
+            
+            // 添加成功动画
+            locationInfo.classList.add('animate-pulse');
+            setTimeout(() => {
+              locationInfo.classList.remove('animate-pulse');
+            }, 1000);
+            
+          },
+          // 定位失败回调
+          (error) => {
+            // 恢复按钮状态
+            locateBtn.disabled = false;
+            locateBtn.innerHTML = '<i class="fa fa-crosshairs mr-2"></i>获取当前位置';
+            
+            // 错误处理
+            let errorMsg = '';
+            switch(error.code) {
+              case error.PERMISSION_DENIED:
+                errorMsg = '用户拒绝了位置请求';
+                break;
+              case error.POSITION_UNAVAILABLE:
+                errorMsg = '位置信息不可用';
+                break;
+              case error.TIMEOUT:
+                errorMsg = '请求位置超时';
+                break;
+              case error.UNKNOWN_ERROR:
+                errorMsg = '发生未知错误';
+                break;
+            }
+            
+            alert(`定位失败: ${errorMsg}`);
+          },
+          // 定位选项
+          {
+            enableHighAccuracy: true, // 高精度模式
+            timeout: 10000, // 超时时间
+            maximumAge: 0 // 不使用缓存位置
+          }
+        );
+      } else {
+        alert('您的浏览器不支持地理定位');
+      }
+    }
+    
+    // 更新位置信息显示
+    function updateLocationInfo(lat, lng, accuracy) {
+      document.getElementById('latlng').textContent = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+      document.getElementById('accuracy').textContent = `${accuracy} 米`;
+    }
+    
+    // 在地图上标记位置
+    function markLocationOnMap(lng, lat) {
+      // 如果已有标记，先移除
+      if (marker) {
+        map.remove(marker);
+      }
+      
+      // 创建新标记
+      marker = new AMap.Marker({
+        position: [lng, lat],
+        icon: new AMap.Icon({
+          size: new AMap.Size(40, 40),
+          image: 'https://a.amap.com/jsapi_demos/static/demo-center/icons/poi-marker-default.png',
+          imageSize: new AMap.Size(40, 40)
+        }),
+        anchor: 'bottom-center'
+      });
+      
+      // 添加标记到地图
+      marker.setMap(map);
+      
+      // 移动地图到定位位置
+      map.panTo([lng, lat]);
+      map.setZoom(17);
+    }
+    
+    // 解析地址信息（逆地理编码）
+    function getAddressInfo(lng, lat) {
+      AMap.plugin('AMap.Geocoder', () => {
+        const geocoder = new AMap.Geocoder({
+          radius: 1000,
+          extensions: 'all'
+        });
+        
+        geocoder.getAddress([lng, lat], (status, result) => {
+          if (status === 'complete' && result.info === 'OK') {
+            const address = result.regeocode.formattedAddress;
+            document.getElementById('address').textContent = address;
+          } else {
+            document.getElementById('address').textContent = '无法解析地址';
+          }
+        });
+      });
+    }
+  </script>
+</body>
+</html>
